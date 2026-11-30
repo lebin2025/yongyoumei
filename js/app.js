@@ -6,9 +6,9 @@
 // ===================================================================
 // 登出
 // ===================================================================
-function logout() {
+async function logout() {
   if (confirm('确定要登出吗？未保存的更改将丢失。')) {
-    Auth.logout();
+    await Auth.logout();
     location.reload();
   }
 }
@@ -53,7 +53,8 @@ const Util = {
 // ===================================================================
 const State = {
   currentProjectId: null,
-  selectedProjectId: null,  // "我的项目"中选中的项目
+  selectedProjectIds: new Set(),  // "我的项目"中多选的项目 id 集合
+  selectedProjectId: null,        // 兼容：导出/编辑时若仅选一个，指向它
   searchTerm: '',
   DEFAULT_ROWS: 16
 };
@@ -96,6 +97,146 @@ document.addEventListener('click', (e) => {
 });
 
 // ===================================================================
+// ===================================================================
+// 自绘日期选择器：替代浏览器原生 date 控件（原生弹层样式无法自定义）
+// 保持 data-field="docDate" 与 change 事件，编号联动逻辑不受影响
+// ===================================================================
+const DatePicker = {
+  panel: null,
+  trigger: null,
+  viewYear: 0,
+  viewMonth: 0,
+
+  init() {
+    this.trigger = document.querySelector('#docHeader [data-field="docDate"]');
+    if (!this.trigger) return;
+    this.trigger.readOnly = true;
+    this.trigger.classList.add('date-trigger');
+    this._build();
+
+    this.trigger.addEventListener('click', () => this.open());
+    this.panel.addEventListener('click', e => {
+      // render() 会替换面板 DOM，被点的按钮会脱离面板，
+      // 故用标志位告诉 document 监听"这次点击发生在面板内"
+      this._panelClicking = true;
+      this._onClick(e);
+    });
+    // 点面板外 / 按 Esc 关闭
+    document.addEventListener('click', e => {
+      if (this._panelClicking) { this._panelClicking = false; return; }
+      if (!this.panel.classList.contains('hidden') && e.target !== this.trigger) {
+        this.close();
+      }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') this.close(); });
+  },
+
+  _build() {
+    this.panel = document.createElement('div');
+    this.panel.className = 'date-panel hidden';
+    document.body.appendChild(this.panel);
+  },
+
+  _fmt(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  open() {
+    const v = this.trigger.value;
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const now = new Date();
+    this.viewYear = m ? +m[1] : now.getFullYear();
+    this.viewMonth = m ? +m[2] - 1 : now.getMonth();
+
+    this.render();
+    this.panel.classList.remove('hidden');
+
+    // 定位在输入框下方；下方空间不足则翻到上方，并防止溢出屏幕
+    const r = this.trigger.getBoundingClientRect();
+    const pw = this.panel.offsetWidth, ph = this.panel.offsetHeight;
+    let left = r.left, top = r.bottom + 6;
+    if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8;
+    if (top + ph > window.innerHeight - 8) top = r.top - ph - 6;
+    this.panel.style.left = Math.max(8, left) + 'px';
+    this.panel.style.top = Math.max(8, top) + 'px';
+  },
+
+  close() { this.panel.classList.add('hidden'); },
+
+  _shiftMonth(delta) {
+    this.viewMonth += delta;
+    if (this.viewMonth < 0) { this.viewMonth = 11; this.viewYear--; }
+    else if (this.viewMonth > 11) { this.viewMonth = 0; this.viewYear++; }
+    this.render();
+  },
+
+  render() {
+    const y = this.viewYear, m = this.viewMonth;
+    const startDow = (new Date(y, m, 1).getDay() + 6) % 7; // 周一为第一列
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const prevDays = new Date(y, m, 0).getDate();
+    const todayStr = this._fmt(new Date());
+    const selected = this.trigger.value;
+
+    let cells = '';
+    // 上月补位（灰色，点击仍可选）
+    for (let i = 0; i < startDow; i++) {
+      const d = prevDays - startDow + 1 + i;
+      cells += `<div class="dp-cell other" data-date="${this._fmt(new Date(y, m - 1, d))}">${d}</div>`;
+    }
+    // 本月
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = this._fmt(new Date(y, m, d));
+      const cls = ['dp-cell'];
+      if (ds === todayStr) cls.push('today');
+      if (ds === selected) cls.push('selected');
+      cells += `<div class="${cls.join(' ')}" data-date="${ds}">${d}</div>`;
+    }
+    // 下月补位
+    const rest = (7 - (startDow + daysInMonth) % 7) % 7;
+    for (let i = 1; i <= rest; i++) {
+      cells += `<div class="dp-cell other" data-date="${this._fmt(new Date(y, m + 1, i))}">${i}</div>`;
+    }
+
+    this.panel.innerHTML = `
+      <div class="dp-head">
+        <button type="button" class="dp-nav" data-act="prev" aria-label="上个月">‹</button>
+        <span class="dp-title">${y}年${m + 1}月</span>
+        <button type="button" class="dp-nav" data-act="next" aria-label="下个月">›</button>
+      </div>
+      <div class="dp-weekdays">
+        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span class="weekend">六</span><span class="weekend">日</span>
+      </div>
+      <div class="dp-grid">${cells}</div>
+      <div class="dp-foot">
+        <button type="button" data-act="clear">清除</button>
+        <button type="button" data-act="today">今天</button>
+      </div>
+    `;
+  },
+
+  _onClick(e) {
+    const actEl = e.target.closest('[data-act]');
+    if (actEl) {
+      const act = actEl.dataset.act;
+      if (act === 'prev') return this._shiftMonth(-1);
+      if (act === 'next') return this._shiftMonth(1);
+      if (act === 'clear') return this.pick('');
+      if (act === 'today') return this.pick(this._fmt(new Date()));
+    }
+    const cell = e.target.closest('.dp-cell');
+    if (cell && cell.dataset.date) this.pick(cell.dataset.date);
+  },
+
+  pick(dateStr) {
+    this.trigger.value = dateStr;
+    // 同时触发 input/change，既保存草稿又让编号联动生效
+    this.trigger.dispatchEvent(new Event('input', { bubbles: true }));
+    this.trigger.dispatchEvent(new Event('change', { bubbles: true }));
+    this.close();
+  }
+};
+
 // 单据表单操作
 // ===================================================================
 const Document = {
@@ -162,6 +303,29 @@ const Document = {
     Table.refresh();
   },
 
+  /**
+   * 让单据编号的日期部分跟随"录单日期"变化。
+   * 编号格式：DD-YYYYMMDD-流水号；只替换中间的 8 位日期，保留流水号。
+   * 若编号为空或格式不符，则按当前日期重建为 DD-YYYYMMDD-001。
+   */
+  syncDocNoToDate() {
+    const dateInput = document.querySelector('#docHeader [data-field="docDate"]');
+    const noInput = document.querySelector('#docHeader [data-field="docNo"]');
+    if (!dateInput || !noInput) return;
+
+    const dateVal = dateInput.value; // yyyy-mm-dd
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) return; // 日期未填完整时不动
+    const ymd = dateVal.replace(/-/g, '');
+    const current = (noInput.value || '').trim();
+
+    const matched = current.match(/^(DD-)(\d{8})(-\d+)$/);
+    if (matched) {
+      if (matched[2] !== ymd) noInput.value = `${matched[1]}${ymd}${matched[3]}`;
+    } else if (!current) {
+      noInput.value = `DD-${ymd}-001`;
+    }
+  },
+
   /** 计算总金额（只统计有序号的行） */
   calcTotal(rows) {
     return rows.reduce((sum, r, i) => {
@@ -179,12 +343,8 @@ const Document = {
       footerFields: { remark: '', contactPhone: '15361164187', contactPerson2: '郑生', bankAccount: '44636501040011560', footerAddress: '吴川市黄坡车站万家灯火店' }
     });
     const d = document.querySelector('#docHeader [data-field="docDate"]');
-    if (d) d.value = new Date().toISOString().split('T')[0];
-    const n = document.querySelector('#docHeader [data-field="docNo"]');
-    if (n) {
-      const now = new Date();
-      n.value = `DD-${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}-001`;
-    }
+    if (d) d.value = new Date().toLocaleDateString('sv-SE'); // 本地日期 yyyy-mm-dd
+    this.syncDocNoToDate(); // 编号按单据日期生成，日期/编号保持一致
     State.currentProjectId = null;
     document.getElementById('currentDocId').textContent = '';
     document.getElementById('projectNameInput').value = '';
@@ -243,7 +403,7 @@ const Table = {
     document.getElementById('totalAmount').textContent = Util.formatMoney(total);
   },
 
-  /** 构建预览 / 导出用的 HTML 表格片段 */
+  /** 构建导出用的 HTML 表格片段 */
   buildHTML(rows) {
     return rows.map((r, i) => {
       const amt = (parseFloat(r.qty) || 0) * (parseFloat(r.price) || 0);
@@ -261,7 +421,7 @@ const Table = {
     }).join('');
   },
 
-  /** 构建完整单据 HTML（预览 / PDF 导出 共用） */
+  /** 构建完整单据 HTML（PDF / JPG 导出共用） */
   buildDocHTML(data, rows) {
     const total = Document.calcTotal(rows || data.rows || []);
     const r = rows || data.rows || [];
@@ -302,21 +462,6 @@ const Table = {
       <div style="margin-top:16px;padding-top:12px;border-top:1px solid #ddd;font-size:20px;font-weight:500;color:#000;display:flex;align-items:baseline;gap:20px;">
         <strong style="min-width:150px;text-align:left;color:#000;font-size:20px;line-height:1.6;">注：</strong><span style="flex:1;border-bottom:1px dashed #999;padding:0 12px 4px 12px;line-height:1.6;">${Util.escapeHtml((data.footerFields && data.footerFields.remark) || '').replace(/\n/g, '<br>')}</span>
       </div></div>`;
-  }
-};
-
-// ===================================================================
-// 预览
-// ===================================================================
-const Preview = {
-  async open(data, rows) {
-    document.getElementById('previewContent').innerHTML =
-      Table.buildDocHTML(data, rows || data.rows);
-    document.getElementById('previewOverlay').classList.add('show');
-  },
-
-  close() {
-    document.getElementById('previewOverlay').classList.remove('show');
   }
 };
 
@@ -512,48 +657,58 @@ const ProjectList = {
         return;
       }
 
-      container.innerHTML = '';
-      State.selectedProjectId = null;
-
-      projects.forEach(async p => {
+      // 并发取详情，拿到单据日期用于排序与搜索
+      const enriched = await Promise.all(projects.map(async p => {
         const detail = await Storage.projects.get(p.id);
         const docDate = (detail && detail.data && detail.data.headerFields && detail.data.headerFields.docDate) || '';
+        const rows = (detail && detail.data && detail.data.rows) ? detail.data.rows : [];
+        return { ...p, docDate, rows };
+      }));
 
+      // 按单据日期倒序（日期最新的排最前）；无日期的排最后
+      enriched.sort((a, b) => (b.docDate || '').localeCompare(a.docDate || ''));
+
+      container.innerHTML = '';
+      State.selectedProjectIds.clear();
+      State.selectedProjectId = null;
+      this._syncSelectionUI();
+
+      enriched.forEach(p => {
         // 搜索时检查是否匹配
         if (State.searchTerm) {
-          const allRows = (detail && detail.data && detail.data.rows) ? detail.data.rows : [];
-          const hasMatch = allRows.some(r => (r.name || '').toLowerCase().includes(State.searchTerm));
+          const hasMatch = p.rows.some(r => (r.name || '').toLowerCase().includes(State.searchTerm));
           if (!hasMatch) return; // 搜索模式下跳过不匹配的项目
         }
 
         const card = document.createElement('div');
         card.className = 'project-card';
         card.dataset.id = p.id;
+        const created = p.createdAt ? new Date(p.createdAt).toLocaleString('zh-CN', {
+          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+        }) : '';
         card.innerHTML = `
+          <div class="card-checkbox"></div>
           <div class="card-icon">📄</div>
           <div class="card-info-area">
             <div class="card-name">${Util.escapeHtml(p.name)}</div>
-            <div class="card-meta">${docDate || '未设置日期'}</div>
+            <div class="card-meta">📅 单据日期 ${p.docDate ? Util.escapeHtml(p.docDate) : '未设置'}</div>
+            ${created ? `<div class="card-meta card-meta-sub">🕒 创建于 ${created}</div>` : ''}
           </div>`;
         container.appendChild(card);
       });
 
-      // 点击选中
+      // 点击多选
       container.onclick = async (e) => {
         const card = e.target.closest('.project-card');
         if (!card) return;
 
         const id = card.dataset.id;
-        // 切换选中
-        if (State.selectedProjectId === id) {
-          State.selectedProjectId = null;
+        if (State.selectedProjectIds.has(id)) {
+          State.selectedProjectIds.delete(id);
         } else {
-          State.selectedProjectId = id;
+          State.selectedProjectIds.add(id);
         }
-        // 更新高亮
-        container.querySelectorAll('.project-card').forEach(c => {
-          c.classList.toggle('selected', c.dataset.id === State.selectedProjectId);
-        });
+        this._syncSelectionUI();
       };
 
       // 双击打开
@@ -564,6 +719,33 @@ const ProjectList = {
       };
     } catch (err) {
       container.innerHTML = '<div class="empty-state"><p>加载失败</p></div>';
+    }
+  },
+
+  /** 同步多选状态到界面：复选框、高亮、计数、全选按钮 */
+  _syncSelectionUI() {
+    const container = document.getElementById('projectList');
+    if (!container) return;
+    const ids = State.selectedProjectIds;
+
+    container.querySelectorAll('.project-card').forEach(c => {
+      const on = ids.has(c.dataset.id);
+      c.classList.toggle('selected', on);
+      const box = c.querySelector('.card-checkbox');
+      if (box) box.textContent = on ? '✓' : '';
+    });
+
+    // 兼容字段：仅选一个时供导出/编辑使用
+    State.selectedProjectId = ids.size === 1 ? [...ids][0] : null;
+
+    const countEl = document.getElementById('selectedCount');
+    if (countEl) countEl.textContent = ids.size ? `已选 ${ids.size} 项` : '';
+
+    const allBtn = document.getElementById('selectAllBtn');
+    if (allBtn) {
+      const cards = [...container.querySelectorAll('.project-card')];
+      const allSelected = cards.length > 0 && cards.every(c => ids.has(c.dataset.id));
+      allBtn.textContent = allSelected ? '☐ 取消全选' : '☑️ 全选';
     }
   }
 };
@@ -600,13 +782,18 @@ const ProjectActions = {
     }
   },
 
-  /** 获取当前选中的项目 */
+  /** 获取唯一选中的项目（导出/编辑用：必须恰好选一个） */
   async _getSelected() {
-    if (!State.selectedProjectId) {
-      Util.toast('请先在下方点击选中一个项目', 'error');
+    const ids = State.selectedProjectIds;
+    if (ids.size === 0) {
+      Util.toast('请先勾选一个项目', 'error');
       return null;
     }
-    return await Storage.projects.get(State.selectedProjectId);
+    if (ids.size > 1) {
+      Util.toast(`已勾选 ${ids.size} 个项目，导出/编辑请只勾选一个`, 'error');
+      return null;
+    }
+    return await Storage.projects.get([...ids][0]);
   },
 
   /** 导出选中项目为 JPG 照片 */
@@ -647,23 +834,51 @@ const ProjectActions = {
     }
   },
 
-  /** 编辑选中的项目 */
+  /** 编辑选中的项目（仅一个） */
   async openSelected() {
-    if (!State.selectedProjectId) {
-      Util.toast('请先在下方点击选中一个项目', 'error');
+    if (State.selectedProjectIds.size !== 1) {
+      Util.toast('请只勾选一个项目进行编辑', 'error');
       return;
     }
-    this.open(State.selectedProjectId);
+    this.open([...State.selectedProjectIds][0]);
   },
 
-  /** 删除选中的项目 */
+  /** 批量删除勾选的项目 */
   async removeSelected() {
-    if (!State.selectedProjectId) {
-      Util.toast('请先在下方点击选中一个项目', 'error');
+    const ids = [...State.selectedProjectIds];
+    if (ids.length === 0) {
+      Util.toast('请先勾选要删除的项目', 'error');
       return;
     }
-    this.remove(State.selectedProjectId);
-    State.selectedProjectId = null;
+    if (!confirm(`确定要删除选中的 ${ids.length} 个项目吗？此操作不可恢复。`)) return;
+    try {
+      let ok = 0;
+      for (const id of ids) {
+        await Storage.projects.delete(id);
+        ok++;
+      }
+      State.selectedProjectIds.clear();
+      ProjectList.render(document.getElementById('searchBox').value);
+      Util.toast(`已删除 ${ok} 个项目`, 'success');
+    } catch (err) {
+      Util.toast('删除失败: ' + err.message, 'error');
+    }
+  },
+
+  /** 全选 / 取消全选 */
+  toggleSelectAll() {
+    const container = document.getElementById('projectList');
+    if (!container) return;
+    const cards = [...container.querySelectorAll('.project-card')];
+    if (cards.length === 0) {
+      Util.toast('暂无项目可选', 'error');
+      return;
+    }
+    const ids = State.selectedProjectIds;
+    const allSelected = cards.every(c => ids.has(c.dataset.id));
+    ids.clear();
+    if (!allSelected) cards.forEach(c => ids.add(c.dataset.id));
+    ProjectList._syncSelectionUI();
   },
 
   // ---- 导出 PDF ----
@@ -759,18 +974,6 @@ const ProjectActions = {
     const fileName = (project.name || docNo || '表格') + '.xlsx';
     XLSX.writeFile(wb, fileName);
     Util.toast('Excel 导出成功', 'success');
-  },
-
-  // ---- 预览项目 ----
-  async preview() {
-    const project = await this._getSelected();
-    if (!project) return;
-
-    let rows = (project.data && project.data.rows) ? project.data.rows : [];
-    if (State.searchTerm) {
-      rows = rows.filter(r => (r.name || '').toLowerCase().includes(State.searchTerm));
-    }
-    Preview.open(project.data, rows);
   }
 };
 
@@ -898,15 +1101,9 @@ function bindEvents() {
     Table.refresh();
   });
 
-  // 关闭预览
-  document.getElementById('previewOverlay').addEventListener('click', function(e) {
-    if (e.target === this) Preview.close();
-  });
-
   // 键盘快捷键
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
-      Preview.close();
       ['loadTemplateModal', 'createTemplateModal', 'renameTemplateModal'].forEach(closeModal);
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -984,6 +1181,13 @@ const Draft = {
   } else {
     Document.reset();
   }
+
+  // 录单日期：自绘日历（选日期时内部触发 change，编号联动照常生效）
+  DatePicker.init();
+
+  // 录单日期改变 → 单据编号的日期部分自动跟随
+  const dateInput = document.querySelector('#docHeader [data-field="docDate"]');
+  if (dateInput) dateInput.addEventListener('change', () => Document.syncDocNoToDate());
 
   // 监听表单变化 → 自动保存草稿
   const paper = document.getElementById('documentPaper');

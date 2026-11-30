@@ -1,0 +1,6 @@
+# WorkBuddy 内部文件（应用标记、工作记忆，不入库）
+.wbapp_*.genie
+.workbuddy/
+
+# 本地截图与截图脚本（测试产物，不入库）
+screenshots/

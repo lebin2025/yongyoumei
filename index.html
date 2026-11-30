@@ -26,28 +26,38 @@
     <h2 class="login-title">单据模板系统</h2>
     <p class="login-subtitle">登录以管理您的模板和项目</p>
 
-    <!-- 登录表单 -->
+    <!-- 登录表单：浮动标签（聚焦时文字上移到左上角） -->
     <form id="loginForm" autocomplete="off">
-      <div class="login-field">
-        <input type="text" id="loginUsername" placeholder="用户名 4-16位（字母/中文/数字）" maxlength="16" required autocomplete="off">
+      <div class="login-field float-field">
+        <input type="tel" id="loginPhone" placeholder=" " maxlength="13" required autocomplete="off">
+        <label for="loginPhone">手机号</label>
       </div>
-      <div class="login-field">
-        <input type="password" id="loginPassword" placeholder="密码 6-20位（必须字母+数字）" maxlength="20" required autocomplete="off">
+      <div class="login-field float-field">
+        <input type="password" id="loginPassword" placeholder=" " maxlength="20" required autocomplete="off">
+        <label for="loginPassword">密码</label>
       </div>
       <p class="login-error" id="loginError"></p>
       <button type="submit" class="btn btn-primary login-btn">登 录</button>
     </form>
 
-    <!-- 注册表单 -->
+    <!-- 注册表单：浮动标签（聚焦时文字上移到框外左上角） -->
     <form id="registerForm" autocomplete="off" style="display:none;">
-      <div class="login-field">
-        <input type="text" id="regUsername" placeholder="设置用户名 4-16位（字母/中文/数字）" maxlength="16" required autocomplete="off">
+      <div class="login-field float-field">
+        <input type="tel" id="regPhone" placeholder=" " maxlength="13" required autocomplete="off">
+        <label for="regPhone">手机号</label>
       </div>
-      <div class="login-field">
-        <input type="password" id="regPassword" placeholder="设置密码 6-20位（必须字母+数字）" maxlength="20" required autocomplete="off">
+      <div class="login-field float-field" style="display:flex;gap:8px;">
+        <input type="text" id="regCode" placeholder=" " maxlength="6" required autocomplete="off" style="flex:1;">
+        <label for="regCode">短信验证码</label>
+        <button type="button" id="sendCodeBtn" class="btn btn-outline" style="min-width:100px;height:42px;font-size:13px;">获取验证码</button>
       </div>
-      <div class="login-field">
-        <input type="password" id="regPassword2" placeholder="确认密码" required autocomplete="off">
+      <div class="login-field float-field">
+        <input type="password" id="regPassword" placeholder=" " maxlength="20" required autocomplete="off">
+        <label for="regPassword">设置密码</label>
+      </div>
+      <div class="login-field float-field">
+        <input type="password" id="regPassword2" placeholder=" " required autocomplete="off">
+        <label for="regPassword2">确认密码</label>
       </div>
       <p class="login-error" id="regError"></p>
       <button type="submit" class="btn btn-success login-btn">注 册</button>
@@ -78,21 +88,20 @@
 
   <!-- ===== 视图 1：新建项目 ===== -->
   <div class="view active" id="view-newProject">
-    <div class="toolbar-row">
+    <div class="toolbar-row toolbar-new">
       <button class="btn btn-primary" onclick="newDocument()">🆕 新建</button>
       <button class="btn btn-outline" onclick="openModal('loadTemplateModal');TemplateList.renderForLoad();">📋 引用模板</button>
       <button class="btn btn-success" onclick="TemplateActions.saveCurrent()">💾 存为模板</button>
       <button class="btn btn-primary" onclick="saveProject()">✅ 保存项目</button>
       <span style="font-size:13px;color:#888;margin-left:auto;" id="currentDocId"></span>
+      <button class="btn btn-success btn-compact" onclick="Table.addRow()">＋ 增加一行</button>
+      <button class="btn btn-danger btn-compact" onclick="Table.removeLast()">－ 减少一行</button>
       <input type="text" id="projectNameInput" placeholder="项目名称" style="height:34px;padding:0 10px;border:1px solid #ccc;border-radius:6px;font-size:13px;width:140px;font-family:inherit;outline:none;">
       <div class="search-box">
         <input type="text" id="tableSearchBox" placeholder="🔍 商品名称...">
       </div>
     </div>
-    <div class="toolbar-row">
-      <button class="btn btn-success" onclick="Table.addRow()">＋ 增加一行</button>
-      <button class="btn btn-danger" onclick="Table.removeLast()">－ 减少一行</button>
-      <button class="btn btn-primary" onclick="Preview.open(Document.collect())">👁 预览</button>
+    <div class="toolbar-row toolbar-new-rows">
       <button class="btn btn-warning" onclick="ExcelImport.trigger()">📥 导入Excel</button>
       <input type="file" id="excelFileInput" accept=".xlsx,.xls" style="display:none">
     </div>
@@ -105,7 +114,7 @@
       <!-- 头部信息 -->
       <div class="doc-header" id="docHeader">
         <div class="field"><label>单据编号：</label><input type="text" placeholder="如: DD-2024-001" data-field="docNo"></div>
-        <div class="field"><label>录单日期：</label><input type="date" data-field="docDate"></div>
+        <div class="field"><label>录单日期：</label><input type="text" data-field="docDate" placeholder="选择日期" readonly></div>
         <div class="field"><label>客户名称：</label><input type="text" placeholder="请输入客户名称" data-field="customerName"></div>
         <div class="field"><label>客户联系电话：</label><input type="text" placeholder="请输入客户联系电话" data-field="customerPhone"></div>
         <div class="field"><label>客户联系人：</label><input type="text" placeholder="请输入客户联系人" data-field="contactPerson"></div>
@@ -113,6 +122,7 @@
       </div>
 
       <!-- 商品表格 -->
+      <p class="table-scroll-hint">← 左右滑动可查看完整表格 →</p>
       <div class="table-wrapper">
         <table class="doc-table" id="docTable">
           <thead>
@@ -165,19 +175,20 @@
 
   <!-- ===== 视图 3：我的项目 ===== -->
   <div class="view" id="view-myProjects">
-    <div class="toolbar-row">
+    <div class="toolbar-row toolbar-projects">
+      <button class="btn btn-outline" id="selectAllBtn"
+              onclick="ProjectActions.toggleSelectAll()">☑️ 全选</button>
       <button class="btn btn-warning"
               onclick="ProjectActions.exportPDF()">📄 导出PDF</button>
       <button class="btn btn-success"
               onclick="ProjectActions.exportExcel()">📊 导出Excel</button>
-      <button class="btn btn-primary"
-              onclick="ProjectActions.preview()">👁 预览</button>
       <button class="btn btn-outline"
               onclick="ProjectActions.exportJPG()">🖼 导出照片</button>
       <button class="btn btn-outline"
               onclick="ProjectActions.openSelected()">📝 编辑</button>
       <button class="btn btn-danger"
-              onclick="ProjectActions.removeSelected()">🗑 删除</button>
+              onclick="ProjectActions.removeSelected()">🗑 删除所选</button>
+      <span class="selected-count" id="selectedCount"></span>
       <span class="spacer"></span>
       <div class="search-box">
         <input type="text" id="searchBox" placeholder="🔍 按商品全名搜索...">
@@ -238,19 +249,11 @@
   </div>
 </div>
 
-<!-- ========== 预览覆盖层 ========== -->
-<div class="preview-overlay" id="previewOverlay">
-  <div style="max-width:950px;width:100%;margin:20px auto;">
-    <button class="preview-close" onclick="Preview.close()">✕</button>
-    <div class="preview-container" id="previewContent"></div>
-  </div>
-</div>
-
 <!-- ===== JavaScript（顺序加载） ===== -->
-<!-- 0. Supabase CDN -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<!-- 0. Supabase 配置 -->
-<script src="js/supabase-config.js"></script>
+<!-- 0. WorkBuddy 云服务 SDK（unpkg 线路：jsdelivr 在当前网络下 TLS 握手失败） -->
+<script src="https://unpkg.com/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<!-- 0. 云服务配置 -->
+<script src="js/cloud-config.js"></script>
 <!-- 1. 登录 / 注册 -->
 <script src="js/login.js"></script>
 <!-- 2. 数据持久化层 -->
