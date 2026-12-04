@@ -487,10 +487,17 @@ const RowSwipe = {
 // 表格操作
 // ===================================================================
 const Table = {
-  addRow(data) {
+  addRow(data, withNum = false) {
     const tbody = document.getElementById('tableBody');
     const tr = document.createElement('tr');
-    const rowNum = data?.num !== undefined ? String(data.num) : '';
+    let rowNum = data?.num !== undefined ? String(data.num) : '';
+    // 手动「增加一行」时自动续上流水号：已有序号最大值 + 1
+    if (withNum && !rowNum) {
+      const nums = [...document.querySelectorAll('#tableBody tr .row-num-input')]
+        .map(el => parseInt(el.value, 10))
+        .filter(n => Number.isFinite(n));
+      rowNum = String(nums.length ? Math.max(...nums) + 1 : 1);
+    }
     tr.innerHTML = `
       <td class="col-no"><span class="row-num-wrap"><input type="text" class="row-num-input" placeholder="" value="${Util.escapeHtml(rowNum)}" style="text-align:center;"><button type="button" class="row-del-mini" title="删除此行" aria-label="删除此行">×</button></span></td>
       <td class="col-name"><input type="text" placeholder="商品名称" value="${Util.escapeHtml(data?.name || '')}"></td>
