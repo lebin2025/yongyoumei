@@ -122,7 +122,8 @@
       </div>
 
       <!-- 商品表格 -->
-      <p class="table-scroll-hint">← 左右滑动可查看完整表格 →</p>
+      <p class="table-scroll-hint">← 左右滑动查看表格 · 右滑某行可删除 →</p>
+      <div class="table-swipe-area" id="tableSwipeArea">
       <div class="table-wrapper">
         <table class="doc-table" id="docTable">
           <thead>
@@ -138,6 +139,9 @@
           </thead>
           <tbody id="tableBody"></tbody>
         </table>
+      </div>
+      <!-- 右滑某行时露出的删除按钮（绝对定位到该行） -->
+      <button type="button" class="row-swipe-delete hidden" id="rowSwipeDelete">🗑 删除此行</button>
       </div>
 
       <!-- 合计 -->

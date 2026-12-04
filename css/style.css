@@ -266,8 +266,37 @@ body::before {
 }
 
 /* ----- 表格 ----- */
+.table-swipe-area { position: relative; }
 .table-wrapper { overflow-x: auto; margin: 16px 0; flex: 1; }
 .doc-table { width: 100%; border-collapse: collapse; font-size: 20px; color: #000; }
+
+/* 行右滑：整行右移露出左侧的删除按钮 */
+.doc-table tbody tr { transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.doc-table tbody tr.swiped { transform: translateX(84px); }
+.row-swipe-delete {
+  position: absolute;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 80px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: rgba(178, 58, 72, 0.94);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(178,58,72,.28), inset 0 1px 0 rgba(255,255,255,.18);
+  transition: transform .18s cubic-bezier(.34,1.56,.64,1), opacity .2s, box-shadow .2s;
+}
+.row-swipe-delete.hidden { display: none; }
+.row-swipe-delete:hover { transform: scale(1.04); box-shadow: 0 4px 14px rgba(178,58,72,.38); }
+.row-swipe-delete:active { transform: scale(.94); }
 .doc-table th, .doc-table td { border: 1px solid #999; padding: 10px 6px; text-align: center; height: 42px; line-height: 24px; font-weight: 500; }
 .doc-table td:empty::after { content: '\00a0'; }
 .doc-table th { background: rgba(0,0,0,0.04); font-weight: bold; white-space: nowrap; color: #000; font-size: 16px; }
@@ -286,7 +315,31 @@ body::before {
 .doc-table td input:focus { background: #e8f0fe; }
 
 .doc-table .col-no    { width: 50px; }
+.row-num-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
 .row-num-input { width: 40px !important; }
+/* 桌面端 hover 序号格时露出删除小按钮 */
+.row-del-mini {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  transform: translateY(-50%) scale(.8);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(178, 58, 72, 0.92);
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .18s, transform .18s cubic-bezier(.34,1.56,.64,1);
+}
+.doc-table tbody tr:hover .row-del-mini { opacity: 1; transform: translateY(-50%) scale(1); }
+.row-del-mini:hover { background: #b23a48; }
+.row-del-mini:active { transform: translateY(-50%) scale(.88); }
 .doc-table .col-name  { width: auto; min-width: 360px; }
 .doc-table .col-unit  { width: 90px; }
 .doc-table .col-qty   { width: 90px; }

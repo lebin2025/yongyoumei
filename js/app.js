@@ -285,6 +285,7 @@ const Document = {
     }
 
     const tbody = document.getElementById('tableBody');
+    RowSwipe.close();
     tbody.innerHTML = '';
     const rows = (data.rows && data.rows.length) ? data.rows : [];
     if (rows.length === 0) {
@@ -352,6 +353,137 @@ const Document = {
 };
 
 // ===================================================================
+// 表格行右滑删除：右滑某行露出删除按钮，点按钮删除该行
+// 只在表格横向滚动停在最左端时响应右滑，避免与「左右滑动看表格」冲突
+// ===================================================================
+const RowSwipe = {
+  area: null,
+  wrapper: null,
+  btn: null,
+  activeRow: null,
+  startX: 0,
+  startY: 0,
+  tracking: false,
+
+  init() {
+    this.area = document.getElementById('tableSwipeArea');
+    this.wrapper = this.area ? this.area.querySelector('.table-wrapper') : null;
+    this.btn = document.getElementById('rowSwipeDelete');
+    if (!this.area || !this.wrapper || !this.btn) return;
+
+    const tbody = document.getElementById('tableBody');
+
+    // 事件委托：单元格里的 input 也能触发
+    tbody.addEventListener('touchstart', e => this._start(e), { passive: true });
+    tbody.addEventListener('touchmove', e => this._move(e), { passive: false });
+    tbody.addEventListener('touchend', e => this._end(e), { passive: true });
+    tbody.addEventListener('touchcancel', () => this.close(), { passive: true });
+
+    // 点删除按钮 → 删掉当前行
+    this.btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const row = this.activeRow;
+      this.close();
+      if (row) Table.removeRow(row);
+    });
+
+    // 桌面端：行内小删除按钮（事件委托）
+    tbody.addEventListener('click', e => {
+      const mini = e.target.closest('.row-del-mini');
+      if (!mini) return;
+      e.stopPropagation();
+      const row = mini.closest('tr');
+      if (row) Table.removeRow(row);
+    });
+
+    // 点表格 / 页面其它地方 → 收起
+    document.addEventListener('click', e => {
+      if (!this.activeRow) return;
+      if (this.btn.contains(e.target)) return;
+      if (this.activeRow.contains(e.target)) {
+        // 点被滑开的行本身：收起，不误删
+        this.close();
+        return;
+      }
+      this.close();
+    });
+  },
+
+  _rowFrom(e) {
+    const t = e.touches && e.touches[0];
+    if (!t) return null;
+    let el = document.elementFromPoint(t.clientX, t.clientY);
+    if (!el) return null;
+    const tr = el.closest && el.closest('#tableBody tr');
+    // 「无匹配结果」提示行不是数据行
+    if (!tr || !tr.querySelector('.row-num-input')) return null;
+    return { tr, x: t.clientX, y: t.clientY };
+  },
+
+  _start(e) {
+    if (e.touches.length !== 1) return;
+    const hit = this._rowFrom(e);
+    if (!hit) return;
+
+    // 若已有滑开的行且不是当前行，先收起
+    if (this.activeRow && this.activeRow !== hit.tr) this.close();
+
+    this.tracking = true;
+    this.startX = hit.x;
+    this.startY = hit.y;
+    this._pendingRow = hit.tr;
+  },
+
+  _move(e) {
+    if (!this.tracking || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - this.startX;
+    const dy = t.clientY - this.startY;
+
+    // 判定条件：右滑为主 + 表格停在最左端 + 位移超过阈值
+    if (!this.activeRow) {
+      if (this.wrapper.scrollLeft > 2) return;          // 表格已横向滚动，交还给表格
+      if (Math.abs(dy) > Math.abs(dx)) return;          // 竖向滑动，忽略
+      if (dx < 24) return;                              // 右滑距离不够
+      this.activeRow = this._pendingRow;
+      if (!this.activeRow) return;
+      this._reveal(true);
+    }
+    // 阻止页面/表格横向滚动
+    if (e.cancelable) e.preventDefault();
+  },
+
+  _end() {
+    this.tracking = false;
+    // activeRow 已露出则保持；未达阈值时 activeRow 为 null，什么都不做
+  },
+
+  /** 露出/收起删除按钮并平移当前行 */
+  _reveal(show) {
+    if (!this.activeRow || !this.btn) return;
+    const row = this.activeRow;
+    if (show) {
+      row.classList.add('swiped');
+      const areaRect = this.area.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const top = rowRect.top - areaRect.top;
+      this.btn.style.top = Math.max(0, top) + 'px';
+      this.btn.style.height = rowRect.height + 'px';
+      this.btn.classList.remove('hidden');
+    } else {
+      row.classList.remove('swiped');
+      this.btn.classList.add('hidden');
+    }
+  },
+
+  close() {
+    this._reveal(false);
+    this.activeRow = null;
+    this.tracking = false;
+  }
+};
+
+// ===================================================================
 // 表格操作
 // ===================================================================
 const Table = {
@@ -360,7 +492,7 @@ const Table = {
     const tr = document.createElement('tr');
     const rowNum = data?.num !== undefined ? String(data.num) : '';
     tr.innerHTML = `
-      <td class="col-no"><input type="text" class="row-num-input" placeholder="" value="${Util.escapeHtml(rowNum)}" style="text-align:center;"></td>
+      <td class="col-no"><span class="row-num-wrap"><input type="text" class="row-num-input" placeholder="" value="${Util.escapeHtml(rowNum)}" style="text-align:center;"><button type="button" class="row-del-mini" title="删除此行" aria-label="删除此行">×</button></span></td>
       <td class="col-name"><input type="text" placeholder="商品名称" value="${Util.escapeHtml(data?.name || '')}"></td>
       <td class="col-unit"><input type="text" placeholder="单位" value="${Util.escapeHtml(data?.unit || '')}"></td>
       <td class="col-qty"><input type="number" placeholder="数量" value="${Util.escapeHtml(data?.qty || '')}" min="0" step="any"></td>
@@ -383,7 +515,27 @@ const Table = {
     const rows = document.querySelectorAll('#tableBody tr');
     if (rows.length <= 1) { Util.toast('至少保留一行', 'error'); return; }
     rows[rows.length - 1].remove();
+    this.renumber();
     this.refresh();
+    Draft.save();
+  },
+
+  /** 删除指定行（供右滑删除 / 行内删除按钮调用） */
+  removeRow(row) {
+    const rows = document.querySelectorAll('#tableBody tr');
+    if (!row || rows.length <= 1) { Util.toast('至少保留一行', 'error'); return; }
+    RowSwipe.close();
+    row.remove();
+    this.renumber();
+    this.refresh();
+    Draft.save();
+  },
+
+  /** 删除后把已有序号重新连续编号（送货单序号即流水号），避免重复 / 跳号 */
+  renumber() {
+    const nums = [...document.querySelectorAll('#tableBody tr .row-num-input')]
+      .filter(el => el.value.trim() !== '');
+    nums.forEach((el, i) => { el.value = i + 1; });
   },
 
   refresh() {
@@ -1031,7 +1183,8 @@ const ExcelImport = {
         if (dataRows.length === 0) { Util.toast('未找到有效数据行', 'error'); return; }
 
         const tbody = document.getElementById('tableBody');
-        tbody.innerHTML = '';
+        RowSwipe.close();
+    tbody.innerHTML = '';
         dataRows.forEach(row => Table.addRow(row));
         Table.refresh();
         Util.toast(`成功导入 ${dataRows.length} 行数据`, 'success');
@@ -1070,7 +1223,8 @@ function bindEvents() {
       // 搜索结束 → 恢复原表格
       if (_tableBackup) {
         const tbody = document.getElementById('tableBody');
-        tbody.innerHTML = '';
+        RowSwipe.close();
+    tbody.innerHTML = '';
         _tableBackup.forEach(row => Table.addRow(row));
         Table.refresh();
         _tableBackup = null;
@@ -1089,6 +1243,7 @@ function bindEvents() {
     );
 
     const tbody = document.getElementById('tableBody');
+    RowSwipe.close();
     tbody.innerHTML = '';
     if (filtered.length > 0) {
       filtered.forEach(row => Table.addRow(row));
@@ -1181,6 +1336,9 @@ const Draft = {
   } else {
     Document.reset();
   }
+
+  // 表格行右滑删除
+  RowSwipe.init();
 
   // 录单日期：自绘日历（选日期时内部触发 change，编号联动照常生效）
   DatePicker.init();
